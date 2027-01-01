@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "motor-ingesta"
+version = "0.1.0"
+description = "Motor de ingesta para el curso de Spark"
+readme = "README.md"
+authors = [{ name = "Nombre del alumno", email = "alumno@ucm.es" }]
+# databricks-connect 19 solo admite Python 3.12 (el mismo que usa serverless v6)
+requires-python = "==3.12.*"
+# Dependencias del paquete: son las ÚNICAS que se incluyen en el wheel.
+# No se pone aquí pyspark ni databricks-connect, porque la plataforma de Databricks ya incluye Spark.
+dependencies = [
+    "loguru>=0.7.1",
+    "pandas>=2.2,<3",
+]
+
+# Los grupos solo sirven para crear el entorno virtual en tu ordenador. Nunca forman parte del wheel.
+[dependency-groups]
+# Se instala siempre
+comun = [
+    "jupyterlab>=4.4",
+    "pip",              # lo necesita el notebook para instalar el wheel con %pip
+    "pytest>=8.3",
+]
+# uv sync --group desarrollo   -> ejecuta el código en Databricks. No necesita pyspark, Java ni winutils
+desarrollo = [
+    "databricks-connect>=19.0,<20",
+]
+# uv sync --group testing      -> ejecuta Spark en tu ordenador. Necesita el JDK 17 y, en Windows, winutils
+testing = [
+    "pyspark[sql]==4.2.0",
+]
+
+[tool.uv]
+default-groups = ["comun"]
+# databricks-connect y pyspark no pueden convivir en el mismo entorno virtual
+conflicts = [
+    [
+        { group = "desarrollo" },
+        { group = "testing" },
+    ],
+]
+
+[tool.setuptools.packages.find]
+include = ["motor_ingesta*"]
+
+[tool.setuptools.package-data]
+"motor_ingesta.resources" = ["*.csv"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

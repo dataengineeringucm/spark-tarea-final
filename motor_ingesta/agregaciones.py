@@ -36,13 +36,13 @@ def aniade_hora_utc(spark: SparkSession, df: DF) -> DF:
     # que se ha añadido el carácter "0" por la izquierda tantas veces como sea necesario. De ese modo nos
     # aseguramos de que tendrá siempre 4 caracteres.
     #    OJO: algunos vuelos tienen DepTime = 2400, que significa que salieron justo a medianoche, es decir, a las 00:00
-    #    del DÍA SIGUIENTE a FlightDate. La hora "24:00" no es válida en un timestamp (Spark 4 lanza un error al
-    #    convertirla), así que hay que tratar este caso: en esos vuelos castedHour debe valer "0000", y la fecha que se
-    #    use en el apartado (b) debe ser la del día siguiente. No deben quedar como nulos. Puedes crear una columna
-    #    auxiliar con la fecha de salida (que también borrarás más adelante) y utilizar F.when(...).otherwise(...) y
-    #    F.date_add(...). La columna FlightDate original no debe cambiar.
+    #    del **día siguiente** a FlightDate. La hora "24:00" no es válida en un timestamp, así que hay que tratar este
+    #    caso: en esos vuelos castedHour debe valer "0000", y la fecha que se use en el apartado (b) debe ser la del
+    #    día siguiente. No deben quedar como nulos. Utiliza F.when(...).otherwise(...). La columna FlightDate original no debe cambiar.
     # (b) añade la columna FlightTime, de la forma "2023-12-25 20:04:00", concatenando lo siguiente (F.concat(...)):
-    #    i. la columna resultante de convertir a string la fecha de salida. Esto nos dará la parte "2023-12-25"
+    #    i. la columna resultante de convertir a string la fecha de salida. Esto nos dará la parte "2023-12-25". Esta
+    #       columna será igual a la conversión a string de FlightDate, excepto en los vuelos que salieron a
+    #       las 24:00, en cuyo caso habrá que convertir a string la fecha del **día siguiente** con F.date_add(...).
     #    ii. un objeto columna constante, igual a " " (carácter espacio)
     #    iii. la columna resultante de tomar el substring que empieza en la posición 1 y tiene longitud 2. Revisa
     #         la documentación del método substr de la clase Column, y aplica (F.col(...).substr(...))
@@ -57,6 +57,7 @@ def aniade_hora_utc(spark: SparkSession, df: DF) -> DF:
     #     que ya teníamos en FlightTime
     # (d) Antes de devolver el DF resultante, borra las columnas que estaban en timezones_df, así como la columna
     #     castedHour y cualquier otra columna auxiliar
+
     df_with_flight_time = None      # reemplaza None por la secuencia de transformaciones sobre df_with_tz
 
     return df_with_flight_time
@@ -77,9 +78,9 @@ def aniade_intervalos_por_aeropuerto(df: DF) -> DF:
     # Para ello, primero crea una columna de pares (FlightTime, Reporting_Airline), y después crea otra columna
     # adicional utilizando la función F.lag(..., -1) con dicha columna, dentro de una ventana que
     # debe estar particionada adecuadamente y ordenada adecuadamente. No debes utilizar la transformación sort()
-    # de los DF. Como hay vuelos que salen del mismo aeropuerto exactamente a la misma hora, ordena la ventana por
-    # FlightTime, Reporting_Airline y Flight_Number_Reporting_Airline (en ese orden): si solo usáramos FlightTime, el
-    # orden entre esos vuelos sería arbitrario y el resultado podría cambiar de una ejecución a otra.
+    # de los DF, sino una ventana ordenada al crearla. Como hay vuelos que salen del mismo aeropuerto exactamente a
+    # la misma hora, ordena la ventana por FlightTime, Reporting_Airline y Flight_Number_Reporting_Airline (en ese orden):
+    # si solo usáramos FlightTime, el orden sería arbitrario (habría empates) y el resultado podría cambiar de una ejecución a otra.
     # Después, extrae los dos campos internos de la tupla como columnas llamadas "FlightTime_next" y "Airline_next",
     # y calcula una nueva columna diff_next con la diferencia en segundos entre la hora de salida de un vuelo y la
     # del siguiente, como la diferencia de ambas columnas (next menos actual) tras haberlas convertido al tipo "long".

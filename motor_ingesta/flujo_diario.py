@@ -18,7 +18,7 @@ class FlujoDiario:
         # Leer como diccionario el fichero json indicado en la ruta config_file, usando json.load(f) del paquete json
         # y almacenarlo en self.config.
         # Después, guardar en self.spark la sesión de Spark, según el valor de self.config["EXECUTION_ENVIRONMENT"]:
-        #  - Si es "databricks" (estamos desarrollando en nuestro ordenador con databricks-connect): importar la clase
+        #  - Si es "dbconnect" (estamos desarrollando en nuestro ordenador con databricks-connect): importar la clase
         #    con "from databricks.connect import DatabricksSession" y usar DatabricksSession.builder.getOrCreate().
         #    El import debe hacerse aquí, DENTRO del if, y no al principio del fichero: el wheel se ejecutará en sitios
         #    donde no hace falta databricks-connect y puede no estar instalado.

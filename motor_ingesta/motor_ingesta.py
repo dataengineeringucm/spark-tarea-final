@@ -1,5 +1,3 @@
-
-import json
 from pyspark.sql import DataFrame as DF, functions as F, SparkSession
 
 
@@ -10,7 +8,7 @@ class MotorIngesta:
     def __init__(self, config: dict):
         """
         Completar docstring
-        :param config_file:
+        :param config:
         """
         self.config = config
         self.spark = SparkSession.builder.getOrCreate()
@@ -33,13 +31,13 @@ class MotorIngesta:
         # Para incluir también el campo "comment" como metadatos de la columna, podemos hacer:
         # F.col(...).cast(...).alias(..., metadata={"comment": ...})
 
-        flights_day_df = spark.read....
+        raise NotImplementedError("Ejercicio 1: completa el método ingesta_fichero")   # borra esta línea cuando resuelvas
 
-        aplanado_df = ...
-        lista_obj_column = [ ... for diccionario in self.config["data_columns"] ]
-        resultado_df = aplanado_df.select(...)
-        return ...
-
+        flights_day_df = None       # reemplaza None por self.spark.read...
+        aplanado_df = None          # reemplaza None por la llamada a aplana_df
+        lista_obj_column = []       # reemplaza por [ ... for diccionario in self.config["data_columns"] ]
+        resultado_df = None         # reemplaza None por aplanado_df.select(...)
+        return resultado_df
 
     @staticmethod
     def aplana_df(df: DF) -> DF:

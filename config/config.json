@@ -12,6 +12,11 @@
       "comment": "Unique Carrier Code. When the same code has been used by multiple carriers, a numeric suffix is used for earlier users, for example, PA, PA(1), PA(2). Use this field for analysis across a range of years."
     },
     {
+      "name": "Flight_Number_Reporting_Airline",
+      "type": "int",
+      "comment": "Flight Number. Together with the flight date, the airline and the origin airport, it identifies a flight"
+    },
+    {
       "name": "OriginAirportID",
       "type": "int",
       "comment": "Origin Airport, Airport ID. An identification number assigned by US DOT to identify a unique airport.  Use this field for airport analysis across a range of years because an airport can change its airport code and airport codes can be reused."
@@ -93,7 +98,7 @@
     }
   ],
 
-  "output_table": "default.flights",
+  "output_table": "workspace.default.flights",
   "output_partitions": 10,
-  "EXECUTION_ENVIRONMENT": "databricks"
+  "EXECUTION_ENVIRONMENT": "dbconnect"
 }

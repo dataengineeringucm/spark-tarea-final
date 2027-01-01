@@ -1,88 +1,176 @@
-# spark-tarea-final
-Repositorio para la tarea final del curso de Spark
+# Tarea final del curso de Spark: un motor de ingesta sencillo
 
-## Instrucciones:
-* Clonar este repositorio desde un IDE (recomendado: PyCharm o Visual Studio)
+El objetivo es crear un paquete de Python (un fichero *wheel*), instalarlo y probar su funcionamiento en
+[este notebook](notebooks/actividad_spark.ipynb), donde están las instrucciones de cada ejercicio. Gestionaremos
+las dependencias mediante [uv](https://docs.astral.sh/uv/getting-started/installation/), 
+que se encarga de crear un entorno virtual y de instalar las dependencias necesarias para cada grupo de desarrollo o testing.
 
-### Opción 1: SIN usar databricks-connect
+## 1. Instalación
 
-* Crear un entorno virtual en la carpeta del proyecto, con venv en PyCharm o similar. Necesario python >= 3.10.
-  * En PyCharm: File -> Settings... -> Project -> Python interpreter -> Add interpreter -> Add local interpreter. No
-  marcar la casilla de "Inherit global site-packages".
-  * Abrir una terminal de Windows (o el SO que estemos usando) y activar el entorno virtual creado.
-  * Instalar el contenido del fichero requirements con `pip install -r requirements.txt` que incluye pyspark==3.5.0
-  * Para que funcione adecuadamente Spark en Windows, es necesario haber seguido las instrucciones del mensaje de 
-  bienvenida del foro, donde se explica cómo instalar la JDK, configurar la variable de entorno JAVA_HOME y 
-  también HADOOP_HOME tras descargar winutils y la biblioteca DLL de Hadoop para Windows.
-  * La propiedad `EXECUTION_ENVIRONMENT` del fichero config.json tendrá valor `"local"`, y así deberá ser si decides
-  instalar el wheel en tu cluster de la plataforma Databricks, subir tu notebook a tu workspace de Databricks y 
-  probarlo allí.
-  * Por tanto, el objeto `self.spark` de la clase `FlujoDiario` será una SparkSession convencional. 
-  * El mismo entorno virtual que has creado te sirve para probar los tests unitarios.
-  * Podrás probar también la ingesta ejecutando el notebook en tu ordenador, y la tabla se creará como manejada en el
-  catálogo que se creará automáticamente en tu disco duro, en la carpeta desde la que estés haciendo la ejecución
-  (carpeta con nombre spark-warehouse o similar). Se recomienda usar solo `database.nombretabla` para la tabla de salida,
-  sin catálogo.
-    * Es posible que necesites instalar JupyterLab para ejecutar el notebook, ya que algunos IDEs como PyCharm sólo
-    permiten ejecutar notebooks en un proyecto en su modalidad Professional.
+Hay dos formas de trabajar. Cada una corresponde a un **grupo de dependencias** del fichero `pyproject.toml`:
 
-### Opción 2: usando databricks-connect
+| | Grupo `desarrollo` | Grupo `testing` |
+|---|---|---|
+| Finalidad | **Desarrollar la actividad** | Ejecutar los tests unitarios en tu ordenador |
+| Librería que instala | `databricks-connect`>=19.0 | `pyspark`== 4.2.0 |
+| Dónde se ejecuta Spark | En la plataforma de Databricks | En tu ordenador |
+| Necesita Java (JDK 17) y configurar `JAVA_HOME` | **No** | Sí |
+| Necesita `winutils` y `HADOOP_HOME` en Windows  | **No** | Sí |
+| Necesita cuenta de Databricks | Sí (sirve Free Edition) | No |
 
-* Necesitarás crear **dos** entornos virtuales separados (venv por ejemplo) en tu proyecto:
-  * Primer entorno: tendrá instalado `databricks-connect` y **NO** tendrá instalado `pyspark`. Debes usar este entorno
-  mientras desarrollas. Podrás probar a hacer ejecuciones que escribirán realmente en Unity Catalog, y verás las 
-  tablas creadas en tu plataforma de Databricks. Requiere tener una plataforma de Databricks Premium.
-  * Segundo entorno: tendrá instalado el paquete `pyspark` y **NO** tendrá instalado `databricks-connect`. Debes usar
-  este entorno solamente para ejecutar los tests unitarios, los cuales nunca deben usar ningún sistema externo, ni
-  tampoco deben conectarse a la plataforma de Databricks (los tests deben ser autocontenidos).
-  * Al probar los tests unitarios en tu IDE, debes asegurarte de que el entorno configurado para ejecutar los tests 
-  sea el segundo entorno. No obstante, el entorno configurado como "el entorno del proyecto" debe ser el primer entorno.
-  * Recuerda que los tests no deben leer datos de Databricks, pero puedes tener un fichero de datos sencillo en tu
-  subcarpeta `resources` de los tests si lo necesitas.
-* La propiedad `EXECUTION_ENVIRONMENT` del fichero config.json tendrá valor `"databricks"` mientras estés desarrollando.
-* Cuando la propiedad tenga dicho valor, el objeto `self.spark` de `FlujoDiario` debe instanciarse como una `DatabricksSession`,
-pero si el valor fuese `"local"`, debe instanciarse como una `SparkSession`, como se haría en un entorno de producción,
-ya que las ejecuciones productivas que se hacen sobre la plataforma de Databricks no utilizan una DatabricksSession,
-sino la SparkSession convencional creada por Databricks, configurada para apuntar al cluster personal, o al cluster 
-que hayamos asociado al notebook/workflow de Databricks que esté siendo ejecutado.
-  * Hay maneras de auto-detectar el entorno donde estamos ejecutando, incluso asociarlo a alguna variable de entorno
-  que es posible definir en la plataforma de Databricks, pero lo más sencillo para la actividad es indicarlo mediante una
-  propiedad en el fichero config.json.
-  * Recuerda cambiar el valor de la propiedad a `"local"` si después quieres probar a instalar tu wheel en tu cluster
-  de Databricks. 
-* La ubicación de la tabla manejada debe especificarse mediante `nombrecatalogo.nombredatabase.nombretabla`.
-  * Databricks Premium ya incluye un catálogo llamado igual que el nombre de la plataforma (por ejemplo: 
-  `master-pvi001-dbr-premium` o el nombre que le hayáis dado). La database puede ser `default` que ya viene creada. 
+**Para hacer la actividad basta con el grupo `desarrollo`.** Con él no hace falta instalar `pyspark`, Java,
+ni nada similar: tu ordenador solo envía las operaciones a Databricks.
 
-### Cosas que tener en cuenta en cualquiera de las dos opciones
+El grupo `testing` solo hace falta si quieres ejecutar los tests unitarios de la forma recomendada (ver
+[apartado 4](#4-tests-unitarios-opcional)). Frecuentemente, las máquinas donde se ejecutan de manera automatizada
+los tests unitarios (habitualmente en un ciclo de integración continua) no tienen acceso a Databricks (y no lo necesitan,
+puesto que los datos de juguete para tests unitarios se generan en el propio test o se incluyen en el repositorio),
+así que lo habitual es ejecutar los tests unitarios instalando `pyspark` en la propia máquina que los ejecutará.
+En entornos empresariales, los tests unitarios de cualquier repositorio en cualquier lenguaje suelen crear un
+contenedor al vuelo donde se instalan las dependencias necesarias de ese software en particular, y el contenedor 
+queda destruido posteriormente y no ensucia el entorno para otros proyectos.
 
-Una vez clonado, las instrucciones se encuentran en [este notebook](notebooks/actividad_spark.ipynb). La idea es
-generar un paquete de Python, instalarlo y probar su funcionamiento en el notebook. Esto se puede hacer en el propio
-portátil del alumno, ya que los ficheros de datos que estamos probando son pequeños.
+## 2. Crear el entorno virtual
 
-Otra opción es subir el paquete (fichero wheel) al cluster de Databricks en el apartado Libraries, 
-subir también el notebook al Workspace, y subir los ficheros de datos a una ubicación de tu contenedor de ADLS 
-para leerlos desde el notebook.
-* Si deseas instalar tu wheel en tu cluster y subir el notebook a tu Workspace de Databricks, entonces el fichero 
-`config.json` **debe quedar subido a DBFS** para leerlo con python desde tu notebook (requiere haber habilitado la
-opción de "Activar explorador de DBFS" tal como indica la guía de aprovisionamiento). La ubicación más sencilla para
-subir ficheros a DBFS es la carpeta Filestore del raíz de DBFS (vamos a Catálogo -> Explorar DBFS en el botón de
-arriba en el centro, click en la carpeta Filestore, y luego click con el botón derecho -> Subir aquí)
+1. Clona este repositorio y abre una terminal en la carpeta del proyecto, donde está el fichero `pyproject.toml`. 
+Asegúrate de clonarlo desde tu IDE (Pycharm o VS Code) para que reconozca el proyecto como un proyecto de Python y pueda seleccionar 
+el intérprete del entorno virtual que vamos a crear.
+2. Instala [uv](https://docs.astral.sh/uv/getting-started/installation/), si no lo tienes:
+   * Windows (PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+   * macOS y Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+3. Crea el entorno. Este comando crea la carpeta `.venv` e instala todo lo necesario. Si no tienes Python 3.12, uv lo
+   descarga automáticamente y lo instala en `.venv` porque lo indica la propiedad `requires-python` del fichero `pyproject.toml`. 
+Elige instalar el grupo de dependencias `desarrollo`:
 
-La tabla del catálogo en la que escribiremos el resultado **DEBE SER UNA TABLA MANEJADA** para simplificar la 
-configuración, ya que Unity Catalog requiere dar permisos expresamente para poder escribir rutas en tablas externas
-(en concreto requiere crear una External Location y darle permisos, algo tedioso). Por tanto, **NO se debe usar la
-`option("path", "....")` al escribir**.
+   ```
+   uv sync --group desarrollo
+   ```
 
-Los tests unitarios del fichero `test_ingesta.py` no pertenecen al paquete como tal (y no deben hacerlo). Por tanto,
-quien desee entregar los tests, debe entregarlos como fichero separados. En ese caso, la entrega serán tres ficheros
-separados (¡no deben comprimirse ni nada parecido!):
-* Fichero wheel creado a partir del proyecto
-* Fichero de notebook relleno, con el nombre `actividad_spark.ipynb` (sin cambiarle el nombre al fichero!!)
-* Fichero `test_ingesta.py` relleno, con los tests unitarios.
+4. Selecciona ese entorno en tu IDE:
+   * **PyCharm**: Settings -> Project -> Python Interpreter -> Add Interpreter -> Add Local Interpreter -> Select
+     existing, y elige `.venv\Scripts\python.exe` (en macOS y Linux, `.venv/bin/python`).
+   * **VS Code**: abre la paleta de comandos, elige *Python: Select Interpreter* y después el de la carpeta `.venv`.
 
-El fichero de entrada forma parte del fichero `flights_json.zip` que hay en la sección principal del curso (no está
-en la sección de Documentación ni en el foro). Los ficheros JSON concretos que se vayan a utilizar como ficheros de
-entrada deben ser subidos al contenedor de ADLS del alumno, y su ruta debe estar indicada en las variables 
-`path_json_primer_dia` y `path_json_segundo_dia` del notebook.
+Para abrir el notebook en tu ordenador puedes usar el propio IDE o JupyterLab, que ya queda instalado:
+`uv run --group desarrollo jupyter lab`
 
+**Cambiar de un grupo a otro**: `databricks-connect` y `pyspark` no pueden estar instalados a la vez. Solo hay un entorno,
+`.venv`, y se cambia de modo repitiendo el comando con el otro grupo (`uv sync --group testing` o
+`uv sync --group desarrollo`). uv desinstala uno e instala el otro. Cierra antes los notebooks que tengas abiertos.
+
+## 3. Desarrollar con databricks-connect
+
+### Conexión con Databricks: fichero .databrickscfg
+
+La manera más directa de configurar la conexión con Databricks Free Edition es crear un fichero llamado 
+`.databrickscfg` en tu carpeta *home* (carpeta de usuario del sistema operativo). En Windows, la carpeta *home* es 
+`C:\Users\<tu_usuario>`. En macOS y Linux, es `/Users/<tu_usuario>` o `/home/<tu_usuario>`. Revisa que el fichero
+no tenga ninguna extensión, ni siquiera `.txt` (el nombre completo del fichero debe ser `.databrickscfg` tal cual, y
+no debería ser posible abrirlo fácilmente al hacer doble click porque no tiene extensión asociada).
+Debes pegar el siguiente contenido:
+
+```
+[DBX_FREE_EDITION]
+host = URL_de_tu_workspace_de_Databricks
+serverless_compute_id = auto
+token = tu_token_de_acceso_personal
+```
+
+* El nombre del perfil (`DBX_FREE_EDITION`) puede ser cualquiera, pero debe coincidir con el que pongas en la variable 
+de entorno `DATABRICKS_CONFIG_PROFILE` que hay que configurar cuando vayas a ejecutar. Si pones `[DEFAULT]`, 
+no hace falta configurar la variable de entorno. Se pueden configurar varios perfiles en el mismo fichero, uno por cada 
+workspace de Databricks que quieras usar; por eso le ponemos un nombre distinto a `DEFAULT`.
+* El host es la URL de tu workspace de Databricks, que será algo como `https://dbc-loquesea.cloud.databricks.com`. No pongas `/` al final.
+* El `serverless_compute_id` es `auto` para la Free Edition, que solo tiene un cluster serverless.
+* El token de acceso personal debes generarlo en tu workspace de Databricks y pegarlo en el fichero. Para generarlo, 
+debes hacer click en el círculo de la esquina superior derecha -> *Settings -> User (mitad inferior del menú) ->
+Developer -> Access Tokens -> click en el botón Manage -> Generate New Token*.
+
+
+### La propiedad `EXECUTION_ENVIRONMENT` de config.json
+
+Indica qué tipo de sesión de Spark debe crear la clase `FlujoDiario`:
+
+| Dónde ejecutas el código | Valor | Sesión |
+|---|---|---|
+| En tu ordenador, con el grupo `desarrollo` | `"dbconnect"` | `DatabricksSession` |
+| En tu ordenador, con el grupo `testing` | `"local"` | `SparkSession` |
+| **En la plataforma de Databricks**, con el wheel instalado | `"local"` | `SparkSession` |
+
+En la plataforma de Databricks la sesión ya está creada y no se utiliza `databricks-connect`. Por eso el wheel no lo
+incluye entre sus dependencias, y debes cambiar el valor a `"local"` si subes el `config.json` a un volumen.
+En cambio, cuando utilizamos databricks-connect, la sesión se crea en tu ordenador y se conecta con Databricks (se
+denomina una `DatabricksSession`, no es una SparkSession ordinaria), así que el valor debe ser `"dbconnect"`.
+Puesto que el paquete `databricks-connect` se utiliza solamente para desarrollar, no debe ser obligatorio tener esta
+dependencia para poder ejecutar el wheel en un entorno productivo, y por eso no se incluye entre las dependencias
+obligatorias del paquete. Tampoco se hace `import` de forma incondicional en el código, sino que el import se
+lleva a cabo dentro de la rama de un `if` condicional cuando nos hemos asegurado de que `EXECUTION_ENVIRONMENT` es 
+`"dbconnect"` (que no significa "queremos ejecutarlo en la plataforma de Databricks", sino "queremos ejecutar el código en
+nuestro ordenador, conectándonos a Databricks").
+
+### Ficheros de datos y tabla de salida
+
+Usamos siempre **volúmenes** de Unity Catalog para los ficheros y **tablas manejadas** para el resultado.
+
+* Los ficheros de datos `2023-01-01.json` y `2023-01-02.json` están en la carpeta `data` de este repositorio. 
+  Súbelos a un volumen, por ejemplo creando un volumen llamado `datos` que esté asociado a la database 
+  `default` que ya viene creada dentro del catálogo llamado  `workspace` que hay creado por defecto.
+* Su ruta, que debes indicar en las variables `path_json_primer_dia` y `path_json_segundo_dia` del notebook, será
+  `/Volumes/workspace/default/datos/2023-01-01.json` si has llamado "datos" al volumen, y has subido los datos a la
+  raíz del volumen.
+* Cuando `EXECUTION_ENVIRONMENT` es `"dbconnect"`, Spark lee los datos **desde Databricks** al hacer spark.read, 
+así que deben estar en el volumen. En cambio, al leer con Python el `config.json`, es una ruta en tu ordenador (en tu disco local).
+* Cuando subas el wheel a Databricks, sube también el `config.json` con `EXECUTION_ENVIRONMENT` a `"local"`, y las rutas de los ficheros apuntarán al volumen.
+* La tabla de salida es la propiedad `output_table` de `config.json`, en formato `catalogo.esquema.tabla`. Lo más
+cómodo es crearla en el catálogo `workspace` y en el esquema `default`, que ya vienen creados por defecto, y por tanto,
+será algo como `workspace.default.tabla_salida`. No hace falta crearla previamente: Spark la creará al escribir por primera vez,
+y el formato de fichero será Delta Lake por defecto, que es lo que trae configurado Databricks. En cambio, si ejecutas en local
+con pyspark, se creará en formato Parquet, que es el formato por defecto de Spark 4.2.0.
+
+## 4. Tests unitarios (opcional)
+
+**Forma recomendada: grupo `testing`.** Un test unitario no debería depender de ningún sistema externo, así que lo adecuado
+es ejecutarlos con `pyspark` en tu ordenador. Esto **sí requiere** instalar antes:
+
+* El Java JDK 17, con la variable de entorno `JAVA_HOME` apuntando a su carpeta.
+* Solo en Windows: `winutils.exe` y `hadoop.dll`, con la variable de entorno `HADOOP_HOME`, tal como se explica en el
+  mensaje de bienvenida del foro.
+
+```
+uv sync --group testing
+uv run --group testing pytest
+```
+
+El comando `uv sync` anterior desinstala `databricks-connect` del entorno virtual, y a continuación instala `pyspark` en él. 
+El comando `uv run` ejecuta `pytest` dentro del entorno virtual creado por uv, con todas las dependencias necesarias. 
+Los tests unitarios deben estar en la carpeta `tests` para que funcione el comando `uv run --group testing pytest`. 
+Después, vuelve a `uv sync --group desarrollo` para seguir desarrollando con databricks-connect.
+
+**Alternativa sencilla: grupo `desarrollo`.** Si no quieres instalar Java, puedes ejecutar los tests con
+`databricks-connect`: `uv run --group desarrollo pytest`. **No es lo recomendado**: necesitan conexión, son más lentos y
+consumen recursos de tu plataforma. Además, `test_ingesta_fichero` se omite, porque Databricks no puede leer un fichero que
+está en tu ordenador.
+
+Con el grupo `testing` también puedes ejecutar el notebook completo en tu ordenador, usando `"local"` como
+`EXECUTION_ENVIRONMENT`, rutas de tu disco y un nombre de tabla sin catálogo (`esquema.tabla`). Los datos se guardan en la
+carpeta `spark-warehouse`.
+
+## 5. Generar el wheel y probarlo en Databricks
+
+```
+uv build --wheel
+```
+
+El wheel se crea en la carpeta `dist`. Solo declara como dependencias `loguru` y `pandas`: los grupos de `pyproject.toml`
+sirven para crear tu entorno y nunca forman parte del paquete.
+
+Para probarlo en la plataforma de Databricks, sube al volumen el wheel y el `config.json` (con `EXECUTION_ENVIRONMENT` a
+`"local"`), importa el notebook en tu Workspace y utiliza en él las rutas `/Volumes/...`.
+
+## 6. Entrega
+
+Son dos ficheros, o tres si haces el ejercicio opcional. Deben entregarse separados, **sin comprimir**:
+
+* El fichero wheel creado a partir del proyecto, en la carpeta `dist` que se crea al ejecutar `uv build --wheel`.
+* El notebook relleno, con el nombre `actividad_spark.ipynb` (¡sin cambiarle el nombre!).
+* Opcional: `test_ingesta.py` relleno. Los tests no pertenecen al paquete, y por eso se entregan aparte.

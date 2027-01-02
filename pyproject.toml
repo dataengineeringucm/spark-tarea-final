@@ -31,6 +31,7 @@ desarrollo = [
 ]
 # uv sync --group testing      -> ejecuta Spark en tu ordenador. Necesita el JDK 17 y, en Windows, winutils
 testing = [
+    "delta-spark==4.5.0",       # pyspark no incluye Delta Lake. Databricks y databricks-connect sí
     "pyspark[sql]==4.2.0",
 ]
 

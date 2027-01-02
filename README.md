@@ -12,7 +12,7 @@ Hay dos formas de trabajar. Cada una corresponde a un **grupo de dependencias** 
 | | Grupo `desarrollo` | Grupo `testing` |
 |---|---|---|
 | Finalidad | **Desarrollar la actividad** | Ejecutar los tests unitarios en tu ordenador |
-| Librería que instala | `databricks-connect`>=19.0 | `pyspark`== 4.2.0 |
+| Librería que instala | `databricks-connect`>=19.0 | `pyspark`== 4.2.0 y `delta-spark`== 4.5.0 |
 | Dónde se ejecuta Spark | En la plataforma de Databricks | En tu ordenador |
 | Necesita Java (JDK 17) y configurar `JAVA_HOME` | **No** | Sí |
 | Necesita `winutils` y `HADOOP_HOME` en Windows  | **No** | Sí |
@@ -123,9 +123,10 @@ así que deben estar en el volumen. En cambio, al leer con Python el `config.jso
 * Cuando subas el wheel a Databricks, sube también el `config.json` con `EXECUTION_ENVIRONMENT` a `"local"`, y las rutas de los ficheros apuntarán al volumen.
 * La tabla de salida es la propiedad `output_table` de `config.json`, en formato `catalogo.esquema.tabla`. Lo más
 cómodo es crearla en el catálogo `workspace` y en el esquema `default`, que ya vienen creados por defecto, y por tanto,
-será algo como `workspace.default.tabla_salida`. No hace falta crearla previamente: Spark la creará al escribir por primera vez,
-y el formato de fichero será Delta Lake por defecto, que es lo que trae configurado Databricks. En cambio, si ejecutas en local
-con pyspark, se creará en formato Parquet, que es el formato por defecto de Spark 4.2.0.
+será algo como `workspace.default.tabla_salida`. No hace falta crearla previamente: el código la crea en la primera ingesta.
+* La tabla es siempre una tabla **Delta Lake**, porque la operación `MERGE` y el liquid clustering lo necesitan. En Databricks,
+Delta Lake es el formato por defecto. En cambio, el formato por defecto de Spark 4.2.0 en local es Parquet, y por eso nuestro
+código crea la tabla de manera explícita con la clase `DeltaTable`.
 
 ## 4. Tests unitarios (opcional)
 
@@ -152,8 +153,9 @@ consumen recursos de tu plataforma. Además, `test_ingesta_fichero` se omite, po
 está en tu ordenador.
 
 Con el grupo `testing` también puedes ejecutar el notebook completo en tu ordenador, usando `"local"` como
-`EXECUTION_ENVIRONMENT`, rutas de tu disco y un nombre de tabla sin catálogo (`esquema.tabla`). Los datos se guardan en la
-carpeta `spark-warehouse`.
+`EXECUTION_ENVIRONMENT`, rutas de tu disco y un nombre de tabla sin catálogo (`esquema.tabla`). Además, debes descomentar y
+ejecutar la celda del notebook que crea la sesión local con Delta Lake. La primera vez necesita conexión a internet, porque
+descarga las bibliotecas de Delta Lake. Los datos se guardan en la carpeta `spark-warehouse`.
 
 ## 5. Generar el wheel y probarlo en Databricks
 

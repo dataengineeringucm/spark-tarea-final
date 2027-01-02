@@ -1,8 +1,10 @@
 import json
 from datetime import timedelta
+from delta.tables import DeltaTable
 from loguru import logger
 
 from pyspark.sql import SparkSession, functions as F
+from pyspark.sql.types import StructType
 
 from motor_ingesta.agregaciones import aniade_hora_utc, aniade_intervalos_por_aeropuerto
 from motor_ingesta.motor_ingesta import MotorIngesta
@@ -31,6 +33,24 @@ class FlujoDiario:
         self.config = None    # sustituye None por lo adecuado para leer el fichero de config como diccionario
         self.spark = None     # sustituye None por la sesión de Spark adecuada según self.config["EXECUTION_ENVIRONMENT"]
 
+    def _crea_tabla_si_no_existe(self, schema: StructType):
+        """
+        Crea la tabla de salida, vacía, si todavía no existe. Si ya existe, no hace nada.
+        :param schema: esquema que debe tener la tabla
+        :return:
+        """
+        # Creamos la tabla self.config["output_table"] como tabla Delta manejada (gestionada), es decir, sin indicar
+        # ninguna ruta. Debe utilizar liquid clustering por las columnas FlightDate y Origin (en ese orden), que son las
+        # columnas por las que se suele filtrar. Para ello hay que usar el método clusterBy(...), antes de execute().
+        # No se utiliza partitionBy: el clustering y el particionado no son compatibles en una misma tabla.
+        raise NotImplementedError("Ejercicio 4: completa el método _crea_tabla_si_no_existe")   # borra esta línea
+
+        # Añade a la siguiente sentencia la llamada a clusterBy(...)
+        DeltaTable.createIfNotExists(self.spark)\
+            .tableName(self.config["output_table"])\
+            .addColumns(schema)\
+            .execute()
+
     def procesa_diario(self, data_file: str):
         """
         Completa la documentación
@@ -42,10 +62,8 @@ class FlujoDiario:
 
         try:
             # Procesamiento diario: crea un nuevo objeto motor de ingesta con self.config, invoca a ingesta_fichero,
-            # después a las funciones que añaden columnas adicionales, y finalmente guarda el DF en la tabla indicada en
-            # self.config["output_table"], que debe crearse como tabla manejada (gestionada), es decir, sin indicar
-            # ninguna ruta, siempre particionando por FlightDate. Tendrás que usar .write(...).saveAsTable(...)
-            # Conviene utilizar el número de particiones indicado en self.config["output_partitions"]
+            # después a las funciones que añaden columnas adicionales, y finalmente incorpora los vuelos a la tabla
+            # Delta indicada en self.config["output_table"] mediante una operación MERGE.
 
             motor_ingesta = None      # reemplaza None por un objeto MotorIngesta
             flights_df = None         # reemplaza None por la llamada adecuada
@@ -53,45 +71,42 @@ class FlujoDiario:
             # Paso 1. Invocamos al método para añadir la hora de salida UTC
             flights_with_utc = None   # reemplaza None por la llamada adecuada
 
-            # -----------------------------
-            #  CÓDIGO PARA EL EJERCICIO 4
-            # -----------------------------
-            # Paso 2. Para resolver el ejercicio 4 que arregla el intervalo faltante entre días,
-            # hay que leer de la tabla self.config["output_table"] la partición del día previo si existiera. Podemos
-            # obviar este código hasta llegar al ejercicio 4 del notebook
+            # Creamos la tabla si es la primera ingesta. Su esquema es el que devuelve aniade_intervalos_por_aeropuerto
+            self._crea_tabla_si_no_existe(aniade_intervalos_por_aeropuerto(flights_with_utc).schema)
+
+            # Paso 2. Para arreglar el intervalo faltante entre días, leemos de la tabla self.config["output_table"] los
+            # vuelos del día previo. Si no hay datos de ese día, el resultado será un DF vacío, y no es un problema.
             dia_actual = flights_df.first().FlightDate
             dia_previo = dia_actual - timedelta(days=1)
+            logger.info(f"Ingestando el día {dia_actual} y corrigiendo los últimos vuelos del día {dia_previo}")
+            flights_previo = None     # reemplaza None por self.spark.read.table(...).where(F.col(...) == ...)
 
-            if self.spark.catalog.tableExists(self.config["output_table"]):
-                # Leer la tabla self.config["output_table"] quedándonos solo con los vuelos de dia_previo. Si la tabla
-                # existe pero no tiene datos de ese día, el resultado será un DF vacío, lo cual no es un problema.
-                logger.info(f"Leyendo de la tabla la partición del día {dia_previo}")
-                flights_previo = None     # reemplaza None por self.spark.read.table(...).where(F.col(...) == ...)
-
-                # Añadir a flights_with_utc las 3 columnas que le faltan con F.lit(None), haciendo cast al tipo adecuado
-                # de cada una ("timestamp", "string" y "bigint"), y unirlo con flights_previo.
-                # OJO: hacer select(flights_previo.columns) para tenerlas en el mismo orden antes de
-                # la unión, ya que la columna de partición se había ido al final al escribir
-                df_unido = None           # reemplaza None por la secuencia de transformaciones
-
-                # No debemos sobrescribir la misma tabla de la que estamos leyendo. Por eso guardamos antes el
-                # resultado de la unión en una tabla provisional, y continuamos a partir de ella
-                df_unido.write.mode("overwrite").saveAsTable("tabla_provisional")
-                df_unido = self.spark.read.table("tabla_provisional")
-
-            else:
-                logger.info(f"La tabla {self.config['output_table']} todavía no existe: no hay datos del día previo")
-                df_unido = flights_with_utc           # lo dejamos como está
+            # Unimos los vuelos del día previo con los del día actual (flights_with_utc). Los del día previo tienen 3
+            # columnas más (FlightTime_next, Airline_next y diff_next) que vamos a volver a calcular, así que nos quedamos
+            # solo con las columnas de flights_with_utc mediante select(...). Para unirlos por nombre de columna, y no
+            # por posición, usamos unionByName
+            df_unido = None           # reemplaza None por la unión de ambos DF
 
             # Paso 3. Invocamos al método para añadir información del vuelo siguiente
             df_with_next_flight = None    # reemplaza None por la llamada adecuada
 
-            # Paso 4. Escribimos el DF en la tabla manejada self.config["output_table"], sin indicar ninguna ruta, con
-            # el número de particiones indicado en self.config["output_partitions"]
-            # df_with_next_flight.coalesce(...).write.mode("overwrite").option("partitionOverwriteMode", "dynamic")...
+            # Paso 4. Incorporamos df_with_next_flight a la tabla con una operación MERGE, llamando "t" a la tabla
+            # destino (target) y "s" al DF origen (source).
+            # (a) La condición del MERGE debe identificar cada vuelo. Un vuelo queda identificado por 4 columnas:
+            #     FlightDate, Reporting_Airline, Flight_Number_Reporting_Airline y Origin. Todas deben coincidir en t y s.
+            # (b) Si el vuelo ya existe en la tabla, hay que actualizar todas sus columnas, pero solo cuando haya cambiado
+            #     alguna: usa whenMatchedUpdateAll(condition=hay_cambios). Así, del día previo solo se actualizan los
+            #     últimos vuelos de cada aeropuerto, y no el día completo.
+            # (c) Si el vuelo no existe en la tabla, hay que insertarlo.
+            # (d) No olvides invocar a execute() al final.
 
-            # Borrar la tabla provisional si la hubiéramos creado
-            self.spark.sql("DROP TABLE IF EXISTS tabla_provisional")
+            # hay_cambios es un string con una condición SQL que se cumple si alguna columna es distinta en t y en s.
+            # El operador <=> es como la igualdad, pero funciona también con nulos: NULL <=> NULL es verdadero.
+            hay_cambios = " OR ".join(f"NOT (t.{c} <=> s.{c})" for c in df_with_next_flight.columns)
+
+            condicion_clave = None    # reemplaza None por un string con la condición SQL del apartado (a)
+
+            # DeltaTable.forName(self.spark, ...).alias("t").merge(..., condicion_clave)...
 
         except Exception as e:
             logger.error(f"No se pudo escribir la tabla del fichero {data_file}")

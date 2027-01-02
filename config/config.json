@@ -99,6 +99,5 @@
   ],
 
   "output_table": "workspace.default.flights",
-  "output_partitions": 10,
   "EXECUTION_ENVIRONMENT": "dbconnect"
 }
